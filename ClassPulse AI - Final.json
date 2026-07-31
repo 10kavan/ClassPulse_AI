@@ -1,0 +1,781 @@
+{
+  "name": "ClassPulse AI - Full Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "83827adb-0e76-4c3a-8206-4d6921ddf08a",
+      "name": "Daily Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1oMsmh2aGwi2RiRU3DCLWWzlqIgYM2BM5OyfVGlRPDyU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Students",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "24e5f537-6158-4696-ac30-480638a9178f",
+      "name": "Fetch Student Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        464,
+        368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gfZhFhgSe8aErfWq",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n  const attendance = Number(d.attendance_pct) || 0;\n  const lastQuiz = Number(d.last_quiz_pct) || 0;\n  const prevQuiz = Number(d.prev_quiz_pct) || 0;\n  const quizDelta = lastQuiz - prevQuiz;\n  const gradeTrend = String(d.last_3_grades || '');\n\n  let score = 0;\n  score += (100 - attendance) * 0.4;\n  score += quizDelta < 0 ? Math.abs(quizDelta) * 0.4 : 0;\n  score += (gradeTrend.includes('D') || gradeTrend.includes('F')) ? 20 : 0;\n  score = Math.max(0, Math.min(100, Math.round(score)));\n\n  let tier = 'LOW';\n  if (score >= 60) tier = 'HIGH';\n  else if (score >= 30) tier = 'MEDIUM';\n\n  return { json: { ...d, risk_score: score, risk_tier: tier, run_date: new Date().toISOString() } };\n});"
+      },
+      "id": "11bfeaf4-af8a-4496-919c-fbcaab2ce132",
+      "name": "Compute Risk Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "LOW"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "MEDIUM"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "HIGH"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unmatched"
+        }
+      },
+      "id": "fae9d491-b0d7-4570-9592-edd1a279982a",
+      "name": "Route by Risk Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        912,
+        368
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "60a989b2-2d4c-4369-a110-5e2e26eddf9d",
+      "name": "Log Low Risk (No Action)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "861e8da5-e791-4cd3-bdd5-ad2494b06fce",
+      "name": "Combine All Branches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2448,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "AQ.Ab8RN6IHuaneAdGMF1onBNiX0HBQgJWGr18gZjo-LC_2182DNA"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: \"Student \" + $json.name + \" is at risk. Attendance: \" + $json.attendance_pct + \"%. Last quiz: \" + $json.last_quiz_pct + \"%. Grade trend: \" + $json.last_3_grades + \". Write a short, encouraging 3-sentence micro-lesson targeting the likely weak topic, plus ONE practice question. Under 90 words, simple language, no headers.\" } ] } ] }) }}",
+        "options": {}
+      },
+      "id": "7e3acbaa-da36-4764-9b04-20dde0cb2bcf",
+      "name": "Generate Micro-Lesson (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-lesson",
+              "name": "lesson_text",
+              "type": "string",
+              "value": "={{ $json.candidates[0].content.parts[0].text }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a63ab12d-3319-4e8e-a494-b4fd32bb00fa",
+      "name": "Extract Lesson Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Compute Risk Score\").item.json.student_telegram_chat_id }}",
+        "text": "={{ $json.lesson_text }}",
+        "additionalFields": {}
+      },
+      "id": "0a8f4422-ee51-4389-a81d-d7fa683c37fe",
+      "name": "Send Lesson to Student",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        304
+      ],
+      "webhookId": "e91b70d3-1145-447a-a32e-15ff45c6711a",
+      "credentials": {
+        "telegramApi": {
+          "id": "7zUAsbdxX2v11fYa",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "AQ.Ab8RN6IHuaneAdGMF1onBNiX0HBQgJWGr18gZjo-LC_2182DNA"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: \"Write a concise 2-3 sentence briefing for a teacher about \" + $json.name + \", risk score \" + $json.risk_score + \"/100. Attendance \" + $json.attendance_pct + \"%, grade trend \" + $json.last_3_grades + \", quiz trend \" + $json.prev_quiz_pct + \" to \" + $json.last_quiz_pct + \". State the likely cause and ONE recommended action.\" } ] } ] }) }}",
+        "options": {}
+      },
+      "id": "544a3fb8-d2e2-457a-b0de-1cb561de644d",
+      "name": "Generate Teacher Briefing (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-briefing",
+              "name": "briefing_text",
+              "type": "string",
+              "value": "={{ $json.candidates[0].content.parts[0].text }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "fa17e3d8-ad67-4f6a-8ee0-e707a3e4e4c5",
+      "name": "Extract Briefing Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Compute Risk Score\").item.json.teacher_telegram_chat_id }}",
+        "text": "=⚠️ HIGH RISK ALERT — {{ $(\"Compute Risk Score\").item.json.name }} (score {{ $(\"Compute Risk Score\").item.json.risk_score }})\n\n{{ $json.briefing_text }}",
+        "additionalFields": {}
+      },
+      "id": "1b86ae8e-51bc-4333-8bf7-a32fe750cb22",
+      "name": "Alert Teacher",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        624
+      ],
+      "webhookId": "dcaf91e5-4ba4-4204-ac25-819fb7e38146",
+      "credentials": {
+        "telegramApi": {
+          "id": "7zUAsbdxX2v11fYa",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "AQ.Ab8RN6IHuaneAdGMF1onBNiX0HBQgJWGr18gZjo-LC_2182DNA"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: \"Write a warm, simple 2-sentence message to a parent, in \" + ($(\"Compute Risk Score\").item.json.parent_language || \"Hindi\") + \", letting them know their child \" + $(\"Compute Risk Score\").item.json.name + \" needs a bit of extra support at school right now and that the teacher will follow up. No alarming language.\" } ] } ] }) }}",
+        "options": {}
+      },
+      "id": "22053532-3fec-41c6-b87f-769854dbb379",
+      "name": "Translate Parent Message (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-parent",
+              "name": "parent_text",
+              "type": "string",
+              "value": "={{ $json.candidates[0].content.parts[0].text }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "d5061b79-4768-499d-b8a0-c90e39567bc3",
+      "name": "Extract Parent Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2000,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Compute Risk Score\").item.json.parent_telegram_chat_id }}",
+        "text": "={{ $json.parent_text }}",
+        "additionalFields": {}
+      },
+      "id": "d26cc021-2fd5-4864-bad7-c129fc39895a",
+      "name": "Notify Parent",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2224,
+        704
+      ],
+      "webhookId": "5f5a3032-e61f-4205-bf9a-deba24ae2044",
+      "credentials": {
+        "telegramApi": {
+          "id": "7zUAsbdxX2v11fYa",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c24244e7-348f-4b97-b0f1-18e1d9d0d98b",
+      "name": "Log Unmatched Risk Tier",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        784
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "43387801-ce21-4a76-959f-b4bc1a09cc05",
+      "name": "Manual Trigger (Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1oMsmh2aGwi2RiRU3DCLWWzlqIgYM2BM5OyfVGlRPDyU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "RiskHistory"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "student_id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "student_id",
+              "id": "student_id",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "name",
+              "id": "name",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "risk_score",
+              "id": "risk_score",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "risk_tier",
+              "id": "risk_tier",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "run_date",
+              "id": "run_date",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "name": "={{ $(\"Compute Risk Score\").item.json.name }}",
+            "risk_score": "={{ $(\"Compute Risk Score\").item.json.risk_score }}",
+            "risk_tier": "={{ $(\"Compute Risk Score\").item.json.risk_tier }}",
+            "run_date": "={{ $(\"Compute Risk Score\").item.json.run_date }}",
+            "student_id": "={{ $(\"Compute Risk Score\").item.json.student_id }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "3df8558f-9873-4fd4-967d-8dc828ebd8dd",
+      "name": "Update Risk History Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2672,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6o60uUIF2yJ8b4gC",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ClassPulse AI — Full Closed Loop\n\n1. Trigger (daily schedule or manual test)\n2. Ingest student data from Google Sheets\n3. Compute weighted risk score\n4. Route: LOW / MEDIUM / HIGH (+ fallback for unmatched)\n5. MEDIUM → AI micro-lesson → Telegram to student\n6. HIGH → AI teacher briefing → alert teacher → AI-translated parent message → notify parent\n7. All branches converge and write back to the Risk History sheet (the feedback loop)\n\nAfter import: open every Google Sheets, Telegram, and HTTP Request node and fill in the placeholders (Sheet ID, credentials, API key).",
+        "height": 400,
+        "width": 300,
+        "color": 4
+      },
+      "id": "a1c44b87-e909-4e44-8ba0-dbc89f345b96",
+      "name": "Sticky Note ade15fcd",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        -208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Student Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Student Data": {
+      "main": [
+        [
+          {
+            "node": "Compute Risk Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Risk Score": {
+      "main": [
+        [
+          {
+            "node": "Route by Risk Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Risk Tier": {
+      "main": [
+        [
+          {
+            "node": "Log Low Risk (No Action)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Micro-Lesson (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Teacher Briefing (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Unmatched Risk Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Low Risk (No Action)": {
+      "main": [
+        [
+          {
+            "node": "Combine All Branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine All Branches": {
+      "main": [
+        [
+          {
+            "node": "Update Risk History Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Micro-Lesson (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Extract Lesson Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Lesson Text": {
+      "main": [
+        [
+          {
+            "node": "Send Lesson to Student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Lesson to Student": {
+      "main": [
+        [
+          {
+            "node": "Combine All Branches",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Generate Teacher Briefing (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Extract Briefing Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Briefing Text": {
+      "main": [
+        [
+          {
+            "node": "Alert Teacher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Teacher": {
+      "main": [
+        [
+          {
+            "node": "Translate Parent Message (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Parent Message (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Extract Parent Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Parent Message": {
+      "main": [
+        [
+          {
+            "node": "Notify Parent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Parent": {
+      "main": [
+        [
+          {
+            "node": "Combine All Branches",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Log Unmatched Risk Tier": {
+      "main": [
+        [
+          {
+            "node": "Combine All Branches",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Manual Trigger (Test)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Student Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "86775a20-ad38-487f-8c17-0380f12d41fc",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "09fb8aafef57cfbae306bc5458215e90f02669fe4a5bf0a35f0ac4468c60632d"
+  },
+  "nodeGroups": [],
+  "id": "j1b4LXrxvFXm0ded",
+  "tags": []
+}
